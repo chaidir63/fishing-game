@@ -33,9 +33,24 @@ export function pickSpecies(spotIndex, phaseName, baitIndex, random) {
   return table[table.length - 1][0];
 }
 
+/** The lake's ambient mix: every species, weighted by rarity, whatever the spot. */
+export function pickAmbientSpecies(random) {
+  const keys = Object.keys(SPECIES);
+  let total = 0;
+  for (const key of keys) total += SPECIES[key].rarity;
+  let roll = random() * total;
+  for (const key of keys) {
+    roll -= SPECIES[key].rarity;
+    if (roll <= 0) return key;
+  }
+  return keys[keys.length - 1];
+}
+
 /** A free-swimming fish for the water: species, spot and depth picked from the table. */
 export function makeSwimmer(spotIndex, phaseName, baitIndex, random) {
-  const key = pickSpecies(spotIndex, phaseName, baitIndex, random);
+  // Ambient fish show the whole lake, not just what this spot's table would bite:
+  // the bite itself still comes from pickSpecies, so the catch logic is untouched.
+  const key = pickAmbientSpecies(random);
   const spec = SPECIES[key];
   const spot = SPOTS[spotIndex];
   const x = spot.x0 + random() * (spot.x1 - spot.x0);

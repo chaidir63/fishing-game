@@ -48,3 +48,20 @@
   theme — distinct daylight pier identity + descriptive title.
 - Mock judge is optimistic (maze 4.0/5 → 36.83%): treat the mock score as a defect
   check, not proof of prize zone.
+
+## Screenshot fixes after mock judging (13 Dec ~20:40 WIB)
+
+Hermes/OpenRouter Ember mock judge (5/5 scored, mean 3.2, no FATAL) flagged two concrete,
+screenshot-visible defects, both confirmed by viewing the frames:
+- Catch banner occluded: the leaping fish crossed the banner text ("+6 coins" unreadable).
+  Fix: banner moved up into the sky band (y 120), leap arc 200 -> 150 px and clamped so
+  the fish never rises above y 200.
+- Cloned fish: at Sunny Pier at dawn only perch could spawn as swimmers, so shots 1-3
+  showed identical yellow perch. Fix: ambient swimmers now use a lake-wide rarity mix
+  (pickAmbientSpecies); the bite species still comes from the spot table, so catch logic
+  is untouched and the seeded RNG stream stays in sync (playtest numbers unchanged).
+- Fight frame: hooked fish drawn 1.5x so the line's end is unambiguous; the rod now bends
+  toward the fish during a fight.
+- Ledger frame: the day-end modal covered most of the water. The shot now stops in the
+  last seconds of dusk (t >= 238) with the ledger full, so the frame shows the day's worth
+  and the lake at once. The day-end panel itself is unchanged in the game.

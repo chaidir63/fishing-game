@@ -162,7 +162,7 @@ export function createRenderer(canvas) {
     context.fillRect(PIER.x0, PIER.deckY - 8, PIER.x1 - PIER.x0, 8);
   }
 
-  function drawAngler() {
+  function drawAngler(state) {
     const x = ANGLER.x;
     const y = ANGLER.y;
     // Legs and boots.
@@ -193,12 +193,19 @@ export function createRenderer(canvas) {
     context.ellipse(x, y - 94, 20, 6, 0, 0, Math.PI * 2);
     context.fill();
     context.fillRect(x - 9, y - 104, 18, 10);
-    // The rod: from the hand out over the water.
+    // The rod: from the hand out over the water. In a fight it bends toward the fish.
     context.strokeStyle = '#7a4a22';
     context.lineWidth = 4;
     context.beginPath();
     context.moveTo(x + 34, y - 88);
-    context.lineTo(ROD_TIP.x, ROD_TIP.y);
+    if (state.cast === CAST_FIGHT && state.hooked !== null) {
+      context.quadraticCurveTo(
+        (x + 34 + ROD_TIP.x) / 2, (y - 88 + ROD_TIP.y) / 2 + 14,
+        ROD_TIP.x, ROD_TIP.y,
+      );
+    } else {
+      context.lineTo(ROD_TIP.x, ROD_TIP.y);
+    }
     context.stroke();
   }
 
@@ -297,7 +304,9 @@ export function createRenderer(canvas) {
     context.stroke();
     if (hooked !== null) {
       const spec = SPECIES[hooked.species];
-      const len = 30 + hooked.kg * 26;
+      // The fish on the line reads bigger than the swimmers around it, so the line's
+      // end is unambiguous even when another fish swims close by.
+      const len = (30 + hooked.kg * 26) * 1.5;
       const jumping = hooked.surge && hooked.y < FIELD.waterY + 110;
       drawFish(spec, hooked.x, hooked.y - (jumping ? 14 : 0), len, hooked.dir, 1);
       return;
@@ -324,11 +333,11 @@ export function createRenderer(canvas) {
     const caught = state.lastCatch;
     if (caught === null) return;
     // The fish arcs out of the water and falls back: up fast, then down. The arc is tall
-    // enough to clear the waterline, so the catch reads as a leap, not a swim.
+    // enough to clear the waterline, and clamped so the leap never rises into the banner.
     const progress = 1 - caught.t / 0.9;
-    const arc = Math.sin(progress * Math.PI) * 200;
+    const arc = Math.sin(progress * Math.PI) * 150;
     const spec = SPECIES[caught.species];
-    drawFish(spec, caught.x, caught.y - arc, (30 + caught.kg * 26) * 1.35, 1, 1);
+    drawFish(spec, caught.x, Math.max(caught.y - arc, 200), (30 + caught.kg * 26) * 1.35, 1, 1);
   }
 
   function drawSplashes(state) {
@@ -435,7 +444,8 @@ export function createRenderer(canvas) {
     const pop = Math.min(1, (2.6 - banner.t) * 4);
     context.save();
     context.globalAlpha = Math.min(1, banner.t * 2);
-    context.translate(FIELD.width / 2, 150);
+    // High in the sky band, clear of the HUD and of the leaping fish below it.
+    context.translate(FIELD.width / 2, 120);
     context.scale(pop, pop);
     context.fillStyle = 'rgba(16, 48, 62, 0.9)';
     roundRect(-260, -46, 520, 92, 14);
@@ -635,7 +645,7 @@ export function createRenderer(canvas) {
     drawSky(state);
     drawWater(state);
     drawPier();
-    drawAngler();
+    drawAngler(state);
     drawSwimmers(state);
     drawLineAndBobber(state);
     drawSplashes(state);

@@ -5,7 +5,7 @@
 import { FIELD, PANEL, STEP } from './config.js';
 import { autopilotReel } from './fish.js';
 import { CAST_BITE, CAST_FIGHT, CAST_IDLE, CAST_WAITING, EVENT_CAUGHT, EVENT_DAYEND } from './world.js';
-import { SCREEN_DAYEND, SCREEN_PLAY } from './render.js';
+import { SCREEN_PLAY } from './render.js';
 
 /** Aim the cast at the nearest fish, clamped to this rod's reach. */
 function pickAim(state) {
@@ -93,9 +93,10 @@ export function stageShot(name, world) {
     return { screen: SCREEN_PLAY, best: 0 };
   }
   if (name === 'ledger') {
-    drive(world, 260, (w) => w.state.dayOver);
-    // If the day somehow did not end, the frame is still a full day of fishing.
-    return { screen: SCREEN_DAYEND, best: state.dayCoins };
+    // Stop in the last seconds of dusk, ledger full, before the day-end panel covers
+    // the water: the frame shows the day's worth and the lake at once.
+    drive(world, 260, (w) => w.state.time >= 238);
+    return { screen: SCREEN_PLAY, best: state.dayCoins };
   }
   // Default: the cast scene — a live bobber, a fish closing in, the ledger open. Stop once
   // the bobber has settled and the fish are visibly in the water around it.
