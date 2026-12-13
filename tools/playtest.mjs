@@ -56,7 +56,7 @@ function summarize(world) {
 {
   const world = createWorld(createRandom(3));
   check('carbon rod costs more than an empty purse', world.tryBuy('rod', 2) === 'poor');
-  world.state.coins = 200;
+  world.state.coins = 300;
   check('buying the carbon rod works', world.tryBuy('rod', 2) === 'bought');
   check('equipping the owned rod works', world.tryBuy('rod', 2) === 'equipped');
   check('carbon rod reaches further', world.rod().castRange === 820);

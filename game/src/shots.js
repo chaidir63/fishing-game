@@ -35,6 +35,14 @@ export function drive(world, seconds, stop) {
   for (let index = 0; index < limit; index += 1) {
     let reel = false;
     if (state.cast === CAST_IDLE && !state.dayOver && state.banner === null) {
+      // Play like a curious angler: spend winnings on tackle, and move spots every
+      // few catches so the day samples the whole lake.
+      if (state.coins >= 160 && !state.ownedRods[2]) world.tryBuy('rod', 2);
+      else if (state.coins >= 60 && !state.ownedRods[1]) world.tryBuy('rod', 1);
+      else if (state.coins >= 70 && !state.ownedBaits[2]) world.tryBuy('bait', 2);
+      else if (state.coins >= 25 && !state.ownedBaits[1]) world.tryBuy('bait', 1);
+      const wantSpot = Math.floor(state.catches.length / 3) % 3;
+      if (wantSpot !== state.spotIndex) world.setSpot(wantSpot);
       const aim = pickAim(state);
       world.tryCast(aim.x, aim.y);
     } else if (state.cast === CAST_WAITING) {
