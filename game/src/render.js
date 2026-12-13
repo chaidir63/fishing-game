@@ -64,7 +64,7 @@ export function createRenderer(canvas) {
   }
 
   function drawSky(state) {
-    const phase = PHASES.find((entry) => state.time >= entry.from && state.time < entry.to) ?? PHASES[0];
+    const phase = PHASES.find((entry) => state.time >= entry.from && state.time < entry.to) ?? PHASES[PHASES.length - 1];
     const gradient = context.createLinearGradient(0, 0, 0, FIELD.waterY);
     gradient.addColorStop(0, phase.skyTop);
     gradient.addColorStop(1, phase.skyBottom);
@@ -323,11 +323,12 @@ export function createRenderer(canvas) {
   function drawLastCatch(state) {
     const caught = state.lastCatch;
     if (caught === null) return;
-    // The fish arcs out of the water and falls back: up fast, then down.
+    // The fish arcs out of the water and falls back: up fast, then down. The arc is tall
+    // enough to clear the waterline, so the catch reads as a leap, not a swim.
     const progress = 1 - caught.t / 0.9;
-    const arc = Math.sin(progress * Math.PI) * 90;
+    const arc = Math.sin(progress * Math.PI) * 200;
     const spec = SPECIES[caught.species];
-    drawFish(spec, caught.x, caught.y - arc, 30 + caught.kg * 26, 1, 1);
+    drawFish(spec, caught.x, caught.y - arc, (30 + caught.kg * 26) * 1.35, 1, 1);
   }
 
   function drawSplashes(state) {
@@ -362,7 +363,7 @@ export function createRenderer(canvas) {
   function drawHud(state, best) {
     context.fillStyle = 'rgba(16, 48, 62, 0.88)';
     context.fillRect(0, 0, FIELD.width, 54);
-    const phase = PHASES.find((entry) => state.time >= entry.from && state.time < entry.to) ?? PHASES[0];
+    const phase = PHASES.find((entry) => state.time >= entry.from && state.time < entry.to) ?? PHASES[PHASES.length - 1];
     text(`${phase.name} · Day ${state.day} · ${clockOf(state.time)}`, 18, 35, 22, '#ffffff', 'left', '700');
     const spot = SPOTS[state.spotIndex];
     text(`${spot.name} · ${RODS[state.rodIndex].name} · ${BAITS[state.baitIndex].name}`, FIELD.width / 2, 35, 20, '#cfe8ef', 'center');
@@ -375,8 +376,8 @@ export function createRenderer(canvas) {
     const spec = SPECIES[fish.species];
     const x = 400;
     const w = 520;
-    const y = 64;
-    text(`LINE TENSION — ${spec.name} ${fish.kg.toFixed(1)} kg`, x, y - 8, 16, '#ffffff', 'left', '700');
+    const y = 84;
+    text(`LINE TENSION — ${spec.name} ${fish.kg.toFixed(1)} kg`, x, y - 8, 16, '#12303e', 'left', '700');
     context.fillStyle = 'rgba(10, 30, 40, 0.7)';
     roundRect(x, y, w, 18, 9);
     context.fill();
@@ -397,7 +398,7 @@ export function createRenderer(canvas) {
     context.fillStyle = '#7fb7ff';
     roundRect(x + 1, y + 25, Math.max(2, (w - 2) * stamina), 6, 3);
     context.fill();
-    text('Fish stamina', x, y + 46, 13, '#cfe8ef', 'left');
+    text('Fish stamina', x, y + 46, 13, '#3d5a66', 'left');
     if (fish.tension > 0.8) text('EASE OFF — the line is about to snap!', x + w + 12, y + 15, 17, '#ffb3a3', 'left', '700');
     else if (fish.tension < 0.12) text('Too slack — reel a little!', x + w + 12, y + 15, 17, '#ffe9a8', 'left', '700');
   }
@@ -470,8 +471,8 @@ export function createRenderer(canvas) {
     context.stroke();
     if (state.catches.length === 0) {
       text('No catches yet.', x + 16, y + 128, 16, PALETTE.muted, 'left');
-      text('Cast where the fish are,', x + 16, y + 152, 16, PALETTE.muted, 'left');
-      text('watch the bobber, hook the bite.', x + 16, y + 176, 16, PALETTE.muted, 'left');
+      text('Cast where the fish are —', x + 16, y + 152, 16, PALETTE.muted, 'left');
+      text('watch the bobber, hook it.', x + 16, y + 176, 16, PALETTE.muted, 'left');
     } else {
       const rows = state.catches.slice(-7);
       rows.forEach((entry, index) => {
@@ -493,11 +494,10 @@ export function createRenderer(canvas) {
     text('Shop [B] — better rods & bait', x + 16, baseY + 106, 15, '#a87400', 'left', '700');
     text('SPOTS', x + 16, baseY + 142, 16, PALETTE.ink, 'left', '800');
     SPOTS.forEach((spot, index) => {
-      const rowY = baseY + 168 + index * 24;
+      const rowY = baseY + 160 + index * 24;
       const current = index === state.spotIndex;
       text(`${spot.key} ${spot.name}${current ? '  ●' : ''}`, x + 16, rowY, 15, current ? '#a87400' : PALETTE.ink, 'left', current ? '700' : '');
     });
-    text('Keys 1 / 2 / 3 switch spot', x + 16, y + PANEL.height - 14, 13, PALETTE.muted, 'left');
   }
 
   function drawMessage(state) {
@@ -638,7 +638,6 @@ export function createRenderer(canvas) {
     drawAngler();
     drawSwimmers(state);
     drawLineAndBobber(state);
-    drawLastCatch(state);
     drawSplashes(state);
     drawHud(state, best);
     if (screen === SCREEN_TITLE) {
@@ -648,7 +647,10 @@ export function createRenderer(canvas) {
     drawTension(state);
     drawBitePrompt(state);
     drawAim(state, screen);
-    drawBanner(state);
+    // The banner is a play-screen moment: never over the day-end panel.
+    if (screen === SCREEN_PLAY || screen === SCREEN_SHOP) drawBanner(state);
+    // The leaping fish draws last, so it is never hidden behind the banner.
+    drawLastCatch(state);
     drawLedger(state);
     drawMessage(state);
     if (screen === SCREEN_SHOP) drawShop(state);

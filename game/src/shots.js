@@ -87,6 +87,7 @@ export function stageShot(name, world) {
     let caughtAt = -1;
     drive(world, 150, (w, driven, events) => {
       if ((events & EVENT_CAUGHT) && caughtAt < 0) caughtAt = driven;
+      // Freeze at the top of the leap, when the fish is clear of the water.
       return caughtAt >= 0 && driven - caughtAt > 0.45;
     });
     return { screen: SCREEN_PLAY, best: 0 };
