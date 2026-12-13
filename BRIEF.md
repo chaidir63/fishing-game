@@ -37,8 +37,8 @@
   creel count; tackle shop (B) with 3 rods + 3 baits; day ends at dusk with a full
   summary; coins and tackle carry to the next day.
 - Screenshots: 1-cast (live bobber + fish + ledger), 2-fight (tension meter, hooked
-  perch), 3-catch (banner + leaping fish + ledger entry), 4-ledger (day-end summary,
-  14 catches, 141 coins).
+  perch), 3-catch (banner + leaping fish + ledger entry), 4-ledger (dusk gameplay at 17:54,
+  ledger full: 13 catches, 139 coins).
 
 ## Lessons applied
 
