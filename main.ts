@@ -1,12 +1,12 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Sunlit Pier — Dawn-to-Dusk Fishing (Node 22, standard library only): the game is this
+// directory's game/ folder, plain static files a desktop browser loads offline
+// (game/index.html and its ES modules, no library and no network request), and the program
+// hands it in. It copies game/ and screenshots/ from beside this file to /output and writes
+// /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
+// The game: a day of fishing from a sunny pier — three spots, four day phases, five species,
+// three rods and three baits, a tension fight won by reading the fish, and a day's ledger
+// that shows what the day was worth. Put your 3 or 4 PNG or JPEG screenshots in
+// screenshots/ (the first by name is the cover) and run it.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -38,11 +38,36 @@ const caps: DossierCaps = {
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
 };
+
+// Sunlit Pier's own pre-flight, before the dossier is built: the screenshots the judge
+// reads must be there and inside the caps, so a bad shot fails here with a plain message
+// instead of a dossier refusal. The gate wants 3 or 4 shots; the caps set the max count
+// and the max bytes per shot.
+const shotProblems: string[] = [];
+const shotsDir = join(here, 'screenshots');
+const shotFiles = existsSync(shotsDir)
+  ? readdirSync(shotsDir).filter((name) => !name.startsWith('.')).sort()
+  : [];
+if (shotFiles.length < 3 || shotFiles.length > (caps.screenshots?.max ?? 4)) {
+  shotProblems.push(`screenshots/ holds ${shotFiles.length} files, the gate wants 3 or 4`);
+}
+for (const name of shotFiles) {
+  const bytes = lstatSync(join(shotsDir, name)).size;
+  if (!/\.(jpe?g|png)$/i.test(name)) shotProblems.push(`screenshots/${name} is not a JPEG or PNG`);
+  else if (bytes > (caps.screenshots?.max_bytes ?? 262144)) {
+    shotProblems.push(`screenshots/${name} is ${bytes} bytes (max ${caps.screenshots?.max_bytes ?? 262144})`);
+  }
+}
+if (shotProblems.length > 0) {
+  console.error(`main.ts: screenshots are not ready:\n${shotProblems.map((line) => `  ${line}`).join('\n')}`);
+  process.exit(1);
+}
 try {
   writeFileSync(
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  console.log(`Sunlit Pier: ${shotFiles.length} screenshots, dossier ${lstatSync(join(out, 'dossier.json')).size} bytes -> ${out}`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
