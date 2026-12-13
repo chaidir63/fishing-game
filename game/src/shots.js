@@ -1,79 +1,104 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one plays the real rules forward from a
-// fresh world for a fixed number of steps, steered by a simple autopilot (look ahead each way the
-// paddle could move, keep clear of blocks, chase the lowest coin when that is safe), so the frame
-// is what a short game really looks like and the same seed always gives the same frame.
-import { FIELD, PLAYER, STEP } from './config.js';
-import { EVENT_OVER, KIND_BLOCK } from './world.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+// The screenshot scenes behind ?shot=cast|fight|catch|ledger. Each one plays the real rules
+// forward from a fresh world, steered by a simple autopilot (cast where the fish are, hook the
+// bite, reel in the safe zone and ease off when the line bites back), so every frame is what
+// real play looks like and the same seed always gives the same frame.
+import { FIELD, PANEL, STEP } from './config.js';
+import { autopilotReel } from './fish.js';
+import { CAST_BITE, CAST_FIGHT, CAST_IDLE, CAST_WAITING, EVENT_CAUGHT, EVENT_DAYEND } from './world.js';
+import { SCREEN_DAYEND, SCREEN_PLAY } from './render.js';
 
-const START_SECONDS = 5;
-const PLAY_SECONDS = 26;
-const END_LIMIT_SECONDS = 600;
+/** Aim the cast at the nearest fish, clamped to this rod's reach. */
+function pickAim(state) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const fish of state.swimmers) {
+    const dist = Math.hypot(fish.x - 560, fish.y - 380);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = fish;
+    }
+  }
+  if (best === null) return { x: 560, y: 380 };
+  return { x: Math.min(PANEL.x - 40, best.x), y: Math.min(FIELD.height - 60, Math.max(FIELD.waterY + 60, best.y)) };
+}
+
 /**
- * How far ahead, in seconds, the autopilot checks each way it could move: the play scene's pilot
- * looks well ahead and keeps all its lives; the end scene's looks only a moment ahead, so it is
- * caught out once the blocks speed up, as a hurried player is.
+ * Drive the world forward for up to `seconds`, one fixed step at a time. `stop` is called
+ * after every step with the world and the seconds driven; returning true ends the drive.
+ * Returns the events seen and how long was driven.
  */
-const HORIZON_PLAY = 0.7;
-const HORIZON_END = 0.25;
-const SAMPLE = 1 / 30;
-const DIRECTIONS = [0, -1, 1];
-/** Extra room, each side, it keeps between the paddle and a block. */
-const MARGIN = 10;
-
-/** Seconds until moving in `direction` (-1, 0, 1) runs the paddle into a block; Infinity when it never does. */
-function timeToHit(state, direction, horizon) {
-  const player = state.player;
-  for (let t = SAMPLE; t <= horizon; t += SAMPLE) {
-    const x = Math.min(FIELD.width - player.width, Math.max(0, player.x + direction * PLAYER.speed * t));
-    for (let index = 0; index < state.items.length; index += 1) {
-      const item = state.items[index];
-      if (!item.active || item.kind !== KIND_BLOCK) continue;
-      const y = item.y + item.speed * t;
-      if (y + item.height > player.y && y < player.y + player.height && item.x < x + player.width + MARGIN && item.x + item.width > x - MARGIN) return t;
+export function drive(world, seconds, stop) {
+  const state = world.state;
+  let driven = 0;
+  let events = 0;
+  const limit = Math.ceil(seconds / STEP);
+  for (let index = 0; index < limit; index += 1) {
+    let reel = false;
+    if (state.cast === CAST_IDLE && !state.dayOver && state.banner === null) {
+      const aim = pickAim(state);
+      world.tryCast(aim.x, aim.y);
+    } else if (state.cast === CAST_WAITING) {
+      // Wait for the bite; the world calls it.
+    } else if (state.cast === CAST_BITE) {
+      world.tryHook();
+    } else if (state.cast === CAST_FIGHT) {
+      reel = autopilotReel(state.hooked);
     }
+    events |= world.step(STEP, reel);
+    driven += STEP;
+    if (stop !== undefined && stop(world, driven, events)) break;
+    if (state.dayOver) break;
   }
-  return Infinity;
-}
-
-/** Of the safe ways to move, the one toward the lowest coin (or the centre); else the one that is hit last. */
-function autopilot(state, horizon) {
-  const player = state.player;
-  let coin = null;
-  for (let index = 0; index < state.items.length; index += 1) {
-    const item = state.items[index];
-    if (item.active && item.kind !== KIND_BLOCK && (coin === null || item.y > coin.y)) coin = item;
-  }
-  const target = coin === null ? FIELD.width / 2 : coin.x + coin.width / 2;
-  const centre = player.x + player.width / 2;
-  const wanted = target > centre + 8 ? 1 : target < centre - 8 ? -1 : 0;
-  let best = wanted;
-  let bestTime = timeToHit(state, wanted, horizon);
-  for (let index = 0; index < DIRECTIONS.length && bestTime !== Infinity; index += 1) {
-    const time = timeToHit(state, DIRECTIONS[index], horizon);
-    if (time > bestTime) {
-      bestTime = time;
-      best = DIRECTIONS[index];
-    }
-  }
-  return best;
+  return { events, driven };
 }
 
 /**
- * Set `world` to the named scene (start, play or end; any other name is start) and return the
- * screen to draw over it and the best score to show.
+ * Set `world` to the named scene and return the screen to draw over it and the best day's
+ * worth to show. Every scene is real play: the cast scene waits on a live bobber with a fish
+ * coming in, the fight scene is mid-fight, the catch scene is the banner moment, and the
+ * ledger scene is a whole day fished through to dusk.
  */
 export function stageShot(name, world) {
   world.reset();
-  if (name !== 'play' && name !== 'end') {
-    for (let index = 0; index < START_SECONDS / STEP; index += 1) world.step(STEP, 0, true);
-    return { screen: SCREEN_TITLE, best: 0 };
+  const state = world.state;
+  if (name === 'fight') {
+    let hookedAt = 0;
+    drive(world, 150, (w, driven) => {
+      const s = w.state;
+      if (s.cast === CAST_FIGHT) {
+        if (hookedAt === 0) hookedAt = driven;
+        const fish = s.hooked;
+        return driven - hookedAt > 3.5 && fish !== null && fish.tension > 0.42 && fish.tension < 0.78;
+      }
+      hookedAt = 0;
+      return false;
+    });
+    return { screen: SCREEN_PLAY, best: 0 };
   }
-  const limit = name === 'end' ? END_LIMIT_SECONDS : PLAY_SECONDS;
-  const horizon = name === 'end' ? HORIZON_END : HORIZON_PLAY;
-  for (let index = 0; index < limit / STEP; index += 1) {
-    if (world.step(STEP, autopilot(world.state, horizon), false) & EVENT_OVER) break;
+  if (name === 'catch') {
+    let caughtAt = -1;
+    drive(world, 150, (w, driven, events) => {
+      if ((events & EVENT_CAUGHT) && caughtAt < 0) caughtAt = driven;
+      return caughtAt >= 0 && driven - caughtAt > 0.45;
+    });
+    return { screen: SCREEN_PLAY, best: 0 };
   }
-  const over = world.state.lives === 0;
-  return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
+  if (name === 'ledger') {
+    drive(world, 260, (w) => w.state.dayOver);
+    // If the day somehow did not end, the frame is still a full day of fishing.
+    return { screen: SCREEN_DAYEND, best: state.dayCoins };
+  }
+  // Default: the cast scene — a live bobber, a fish closing in, the ledger open. Stop once
+  // the bobber has settled and the fish are visibly in the water around it.
+  let landedAt = -1;
+  drive(world, 60, (w, driven) => {
+    const s = w.state;
+    if (s.cast === CAST_WAITING) {
+      if (landedAt < 0) landedAt = driven;
+      return driven - landedAt > 1.5;
+    }
+    landedAt = -1;
+    return false;
+  });
+  return { screen: SCREEN_PLAY, best: 0 };
 }

@@ -1,47 +1,88 @@
-// Keyboard and pointer input. Held keys give a steering direction; one-shot presses (start or
-// restart, pause) are queued as bit flags and taken once by the loop, so a press between two
-// frames is never lost and never counted twice.
+// Keyboard and pointer input. One-shot presses (cast, hook, pause, shop, spot) are queued as
+// bit flags and taken once by the loop, so a press between two frames is never lost and never
+// counted twice. Holding Space or the mouse reels during a fight; the pointer's logical
+// position is the cast aim, so the game plays with mouse alone or keyboard alone.
 
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
+export const ACTION_SHOP = 4;
+export const ACTION_SPOT1 = 8;
+export const ACTION_SPOT2 = 16;
+export const ACTION_SPOT3 = 32;
+export const ACTION_MUTE = 64;
 
-const LEFT = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT = new Set(['ArrowRight', 'KeyD']);
 const CONFIRM = new Set(['Space', 'Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
+const SHOP = new Set(['KeyB']);
+const MUTE = new Set(['KeyM']);
 
 export function createInput(target) {
-  let left = false;
-  let right = false;
   let actions = 0;
+  let reelHeld = false;
+  let spaceHeld = false;
+  let mouseHeld = false;
+  let aim = { x: 560, y: 380 };
+
+  function toLogical(event) {
+    const rect = target.getBoundingClientRect();
+    const scaleX = 1280 / rect.width;
+    const scaleY = 800 / rect.height;
+    const scale = Math.max(scaleX, scaleY);
+    const offsetX = (rect.width - 1280 / scale) / 2;
+    const offsetY = (rect.height - 800 / scale) / 2;
+    return {
+      x: (event.clientX - rect.left - offsetX) * scale,
+      y: (event.clientY - rect.top - offsetY) * scale,
+    };
+  }
 
   window.addEventListener('keydown', (event) => {
-    if (LEFT.has(event.code)) left = true;
-    else if (RIGHT.has(event.code)) right = true;
-    else if (CONFIRM.has(event.code)) {
+    if (CONFIRM.has(event.code)) {
+      spaceHeld = true;
       if (!event.repeat) actions |= ACTION_CONFIRM;
     } else if (PAUSE.has(event.code)) {
       if (!event.repeat) actions |= ACTION_PAUSE;
+    } else if (SHOP.has(event.code)) {
+      if (!event.repeat) actions |= ACTION_SHOP;
+    } else if (MUTE.has(event.code)) {
+      if (!event.repeat) actions |= ACTION_MUTE;
+    } else if (event.code === 'Digit1') {
+      if (!event.repeat) actions |= ACTION_SPOT1;
+    } else if (event.code === 'Digit2') {
+      if (!event.repeat) actions |= ACTION_SPOT2;
+    } else if (event.code === 'Digit3') {
+      if (!event.repeat) actions |= ACTION_SPOT3;
     } else return;
     event.preventDefault();
   });
   window.addEventListener('keyup', (event) => {
-    if (LEFT.has(event.code)) left = false;
-    else if (RIGHT.has(event.code)) right = false;
+    if (CONFIRM.has(event.code)) spaceHeld = false;
   });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
   window.addEventListener('blur', () => {
-    left = false;
-    right = false;
+    spaceHeld = false;
+    mouseHeld = false;
   });
-  target.addEventListener('pointerdown', () => {
+  target.addEventListener('pointermove', (event) => {
+    aim = toLogical(event);
+  });
+  target.addEventListener('pointerdown', (event) => {
+    aim = toLogical(event);
+    mouseHeld = true;
     actions |= ACTION_CONFIRM;
+  });
+  target.addEventListener('pointerup', () => {
+    mouseHeld = false;
   });
 
   return {
-    /** -1 for left, 1 for right, 0 for neither or both. */
-    direction() {
-      return (right ? 1 : 0) - (left ? 1 : 0);
+    /** Where the pointer is, in logical playfield coordinates. */
+    getAim() {
+      return aim;
+    },
+    /** Whether the reel is held down (Space or mouse button). */
+    reeling() {
+      reelHeld = spaceHeld || mouseHeld;
+      return reelHeld;
     },
     /** The one-shot presses since the last call, as ACTION_* flags. */
     takeActions() {
