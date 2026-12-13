@@ -3,7 +3,7 @@
 // shot is live gameplay, never a title modal over the middle of the screen. The ledger lives
 // in a docked panel at the right, so the interface stays out of the water.
 import { ANGLER, BAITS, FIELD, FONT, PALETTE, PANEL, PHASES, PIER, RODS, ROD_TIP, SPECIES, SPOTS } from './config.js';
-import { CAST_BITE, CAST_FIGHT, CAST_FLYING, CAST_WAITING } from './world.js';
+import { CAST_BITE, CAST_FIGHT, CAST_FLYING, CAST_IDLE, CAST_WAITING } from './world.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
